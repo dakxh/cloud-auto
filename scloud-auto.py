@@ -11,7 +11,7 @@ from curl_cffi import requests
 import webview
 
 # --- Constants ---
-BROWSER_TOKEN = "3f132a0c3d404a8fb4a02765f31b6a04|7e902b4485babe129208d4744013921516f2f0d8b2a98cd23fb8a2e226bef6d3"
+BROWSER_TOKEN = "3f132a0c3d414a8fb4a02775f61b6a04|7e902b4485babe129208d474402e921516f2f0d8b2b98cd23fb8a2e226bef6d3"
 CONFIG_FILE = "scloudx_config.json"
 
 # --- HTML/CSS/JS Frontend ---
@@ -441,7 +441,6 @@ HTML_CONTENT = """
                 document.body.removeChild(textarea);
             }
         }
-        // Helper function to convert "1.5 GB", "900 MB" etc. into exact bytes for math comparison
         function parseSizeToBytes(sizeStr) {
             if (!sizeStr) return 0;
             const match = sizeStr.trim().match(/^([\\d.]+)\\s*(KB|MB|GB|TB)?$/i);
@@ -652,8 +651,9 @@ class Api:
         return None
 
     def _get_temp_ad_string(self, session, temp_ad_code):
-        url = f"https://tpi.li/{temp_ad_code}"
-        headers = {
+        # --- Primary Attempt (tpi.li) ---
+        url_tpi = f"https://tpi.li/{temp_ad_code}"
+        headers_tpi = {
             "Cache-Control": "max-age=0",
             "Origin": "https://devsoftwr.com",
             "Content-Type": "application/x-www-form-urlencoded",
@@ -665,11 +665,40 @@ class Api:
             "Priority": "u=0, i",
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36",
         }
-        response = session.post(url, headers=headers, allow_redirects=False)
-        if response.status_code in [200, 302]:
-            soup = BeautifulSoup(response.text, 'html.parser')
-            input_tag = soup.find('input', {'name': 'ad_form_data'})
-            if input_tag and input_tag.get('value'): return input_tag['value']
+        try:
+            response = session.post(url_tpi, headers=headers_tpi, allow_redirects=False)
+            if response.status_code in [200, 302]:
+                soup = BeautifulSoup(response.text, 'html.parser')
+                input_tag = soup.find('input', {'name': 'ad_form_data'})
+                if input_tag and input_tag.get('value'): 
+                    return input_tag['value']
+        except Exception:
+            pass # Suppress error and proceed to fallback
+
+        # --- Fallback Attempt (lnbz.la) ---
+        url_lnbz = f"https://lnbz.la/{temp_ad_code}"
+        headers_lnbz = {
+            "Cache-Control": "max-age=0",
+            "Origin": "https://avnsgames.com",
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Upgrade-Insecure-Requests": "1",
+            "Sec-Fetch-Site": "cross-site",
+            "Sec-Fetch-Mode": "navigate",
+            "Sec-Fetch-Dest": "document",
+            "Referer": "https://avnsgames.com/",
+            "Priority": "u=0, i",
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36",
+        }
+        try:
+            response = session.post(url_lnbz, headers=headers_lnbz, allow_redirects=False)
+            if response.status_code in [200, 302]:
+                soup = BeautifulSoup(response.text, 'html.parser')
+                input_tag = soup.find('input', {'name': 'ad_form_data'})
+                if input_tag and input_tag.get('value'): 
+                    return input_tag['value']
+        except Exception:
+            pass
+            
         return None
 
     def search(self, query):
@@ -736,8 +765,9 @@ class Api:
             return {"status": "error", "message": str(e)}
 
     def _get_verify_url(self, session, temp_ad_code, ad_form_data):
-        url = "https://tpi.li/links/go"
-        headers = {
+        # --- Primary Attempt (tpi.li) ---
+        url_tpi = "https://tpi.li/links/go"
+        headers_tpi = {
             "X-Requested-With": "XMLHttpRequest",
             "Accept": "application/json, text/javascript, */*; q=0.01",
             "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
@@ -749,11 +779,38 @@ class Api:
             "Priority": "u=1, i",
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36",
         }
-        response = session.post(url, headers=headers, data={"_method": "POST", "ad_form_data": ad_form_data})
-        if response.status_code == 200:
-            try:
-                return response.json().get("url", "").replace("\\", "")
-            except ValueError: pass
+        try:
+            response = session.post(url_tpi, headers=headers_tpi, data={"_method": "POST", "ad_form_data": ad_form_data})
+            if response.status_code == 200:
+                url_result = response.json().get("url", "").replace("\\", "")
+                if url_result: 
+                    return url_result
+        except (ValueError, Exception):
+            pass # Suppress json parse or network errors and proceed to fallback
+            
+        # --- Fallback Attempt (lnbz.la) ---
+        url_lnbz = "https://lnbz.la/links/go"
+        headers_lnbz = {
+            "X-Requested-With": "XMLHttpRequest",
+            "Accept": "application/json, text/javascript, */*; q=0.01",
+            "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+            "Origin": "https://lnbz.la",
+            "Sec-Fetch-Site": "same-origin",
+            "Sec-Fetch-Mode": "cors",
+            "Sec-Fetch-Dest": "empty",
+            "Referer": f"https://lnbz.la/{temp_ad_code}",
+            "Priority": "u=1, i",
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36",
+        }
+        try:
+            response = session.post(url_lnbz, headers=headers_lnbz, data={"_method": "POST", "ad_form_data": ad_form_data})
+            if response.status_code == 200:
+                url_result = response.json().get("url", "").replace("\\", "")
+                if url_result: 
+                    return url_result
+        except (ValueError, Exception):
+            pass
+            
         return None
 
     def _submit_verify_url(self, session, verify_url):
